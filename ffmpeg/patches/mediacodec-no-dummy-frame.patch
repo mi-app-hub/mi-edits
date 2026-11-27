@@ -1,0 +1,14 @@
+--- a/libavcodec/mediacodecenc.c
++++ b/libavcodec/mediacodecenc.c
+@@ -649,6 +649,11 @@
+     size_t side_size;
+     uint8_t *side;
+ 
++    // mi. Edits: never encode a dummy frame for the headers. Android's Codec2 encoders keep the end of stream that
++    // follows it even after a flush, so the real encode then ends at once with nothing written. The headers still
++    // reach the file: the extract_extradata filter takes them from the first keyframe.
++    return 0;
++
+     if (!(avctx->flags & AV_CODEC_FLAG_GLOBAL_HEADER))
+         return 0;
+ 

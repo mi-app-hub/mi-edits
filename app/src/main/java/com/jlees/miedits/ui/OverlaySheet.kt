@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -35,7 +34,7 @@ fun OverlaySheet(
     topInsetDp: Float, imeDp: () -> Float, onClose: () -> Unit,
     backTowardEnd: Boolean, onBackDrag: (Float) -> Unit, onBackRelease: (finish: Boolean, speed: Float) -> Unit,
     morphFrom: () -> androidx.compose.ui.geometry.Rect? = { null }, morphContent: @Composable () -> Unit = {},
-    header: (@Composable () -> Unit)? = null, content: @Composable () -> Unit,
+    header: @Composable () -> Unit, content: @Composable () -> Unit,
 ) {
     val ui = LocalUi.current
     var sizePx by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
@@ -54,8 +53,7 @@ fun OverlaySheet(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) { Column(Modifier.widthIn(max = COMFORTABLE_WIDTH.dp).fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (header != null) Box(Modifier.weight(1f).padding(end = 12.dp)) { header() }
-                else Txt("Settings", 28f, ui.cs.onSurface, ui.extrabold, Modifier.weight(1f))
+                Box(Modifier.weight(1f).padding(end = 12.dp)) { header() }
                 FilledTonalIconButton(onClick = onClose) { Sym("close", 24f, ui.cs.onSecondaryContainer, label = "Close") }
             }
             // a tap on nothing in particular (an empty page, the space between rows) puts the keyboard away

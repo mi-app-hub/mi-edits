@@ -5,7 +5,6 @@ package com.jlees.miedits.ui.settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import com.jlees.miedits.Ask
 import com.jlees.miedits.EditsViewModel
@@ -13,6 +12,7 @@ import com.jlees.miedits.data.DataTransfer
 import com.jlees.miedits.data.ImportError
 import com.jlees.miedits.ui.common.Notices
 import kotlinx.coroutines.Dispatchers
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -32,25 +32,26 @@ fun backupSection(vm: EditsViewModel) = SettingsSection("data", "Backup & Reset"
 
 @Composable
 private fun WipeItem(vm: EditsViewModel) {
-    val activity = LocalContext.current as android.app.Activity
+    val activity = androidx.activity.compose.LocalActivity.current
     Item("delete", "Wipe All Data", "Delete every project, recording and setting", danger = true, onClick = {
         vm.ask = Ask.Alert(
             "Wipe mi. Edits?",
             "Every project, recording and setting will be deleted for good, and mi. Edits will start again as if just installed. Your own media files stay where they are. This can't be undone.",
             "Wipe App", destructive = true,
-        ) { vm.wipeAll(activity) }
+        ) { activity?.let { vm.wipeAll(it) } }
     })
 }
 
 @Composable
 private fun BackupItem(vm: EditsViewModel) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val b = vm.backup()
-        scope.launch {
-            val err = withContext(Dispatchers.IO) { runCatching { DataTransfer.exportTo(ctx, uri, b) }.exceptionOrNull() }
+        // (in the app's scope, a notice first: leaving Settings or turning the phone mid-way lost it without a word)
+        Notices.show("Backing up…")
+        vm.viewModelScope.launch {
+            val err = withContext(Dispatchers.IO) { runCatching { DataTransfer.exportTo(ctx.applicationContext, uri, b) }.exceptionOrNull() }
             Notices.show(if (err == null) "Saved backup" else "Couldn't save the backup", done = err == null)
         }
     }
@@ -60,11 +61,11 @@ private fun BackupItem(vm: EditsViewModel) {
 @Composable
 private fun RestoreItem(vm: EditsViewModel) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     val opener = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            withContext(Dispatchers.IO) { runCatching { DataTransfer.import(ctx, uri) } }
+        Notices.show("Reading the backup…")
+        vm.viewModelScope.launch {
+            withContext(Dispatchers.IO) { runCatching { DataTransfer.import(ctx.applicationContext, uri) } }
                 .onSuccess { b ->
                     val n = b.projects.size
                     // its media are unpacked already: cancelling lets them go again

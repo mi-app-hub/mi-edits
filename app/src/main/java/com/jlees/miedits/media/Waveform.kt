@@ -8,6 +8,7 @@ import android.content.Context
 import android.util.LruCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withLock
 import com.jlees.miedits.data.writeAtomically
 import java.io.File
 
@@ -17,10 +18,20 @@ private const val RATE = 4000 // samples a second ffmpeg hands over: plenty for 
 
 object Waveforms {
     private val cache = object : LruCache<String, FloatArray>(8 * 1024 * 1024) { override fun sizeOf(key: String, value: FloatArray) = value.size * 4 }
+    /** The app out of sight: the waveforms let go (kept on disk). */
+    fun trimMemory() = cache.evictAll()
+
+    // one load per file at a time: the timeline, the overview and the level meter all ask for the same file at once,
+    // and each used to copy and decode it again
+    private val loading = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.sync.Mutex>()
 
     /** The peaks of the file at [uri] (all of it), or null when it can't be read. */
     suspend fun load(ctx: Context, uri: String): FloatArray? {
         cache.get(uri)?.let { return it }
+        return loading.getOrPut(uri) { kotlinx.coroutines.sync.Mutex() }.withLock { cache.get(uri) ?: read(ctx, uri) }
+    }
+
+    private suspend fun read(ctx: Context, uri: String): FloatArray? {
         return withContext(Dispatchers.IO) {
             val saved = diskFile(ctx, uri)
             (saved?.takeIf { it.exists() }?.let { f -> runCatching { f.inputStream().use(::readPeaks) }.getOrNull() }
@@ -33,15 +44,24 @@ object Waveforms {
         Ffmpeg.Inputs(ctx).use { inputs ->
             val p = ProcessBuilder(Ffmpeg.binary(ctx), "-hide_banner", "-nostdin", "-loglevel", "error", "-i", inputs.path(uri), "-vn", "-ac", "1", "-ar", "$RATE", "-f", "s16le", "pipe:1")
                 .redirectError(ProcessBuilder.Redirect.to(File("/dev/null"))).start()
-            try { peaks(p.inputStream) } finally { p.destroy() }
+            try { peaks(p.inputStream) } finally { p.destroyForcibly() }
         }
     }.getOrNull()?.takeIf { it.isNotEmpty() }
 
     /** Where [uri]'s peaks are kept: named for the file and its size, so a different file at the same uri is read afresh. */
     private fun diskFile(ctx: Context, uri: String): File? {
         val size = MediaFiles.sizeOf(ctx, uri) ?: return null
-        val name = java.security.MessageDigest.getInstance("SHA-1").digest("$uri|$size".toByteArray()).joinToString("") { "%02x".format(it) }
-        return File(File(ctx.cacheDir, "waves").apply { mkdirs() }, name)
+        return File(File(ctx.cacheDir, "waves").apply { mkdirs() }, "${nameOf(uri)}-$size")
+    }
+
+    /** A file's waveform name: the start of its peaks file's (so it can be found to delete without the file itself). */
+    internal fun nameOf(uri: String) = java.security.MessageDigest.getInstance("SHA-1").digest(uri.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    /** [uris]' peaks, in memory and on disk (Traces). */
+    fun forget(ctx: Context, uris: Set<String>) {
+        val names = uris.map(::nameOf)
+        uris.forEach { cache.remove(it) }
+        File(ctx.cacheDir, "waves").listFiles()?.filter { f -> names.any { f.name.startsWith(it) } }?.forEach { it.delete() }
     }
 
     internal fun writePeaks(out: java.io.OutputStream, peaks: FloatArray) {

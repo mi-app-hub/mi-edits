@@ -3,6 +3,7 @@ package com.jlees.miedits.ui.settings
 
 import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -15,8 +16,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.jlees.miedits.EditsViewModel
+import com.jlees.miedits.AppIconPreview
+import com.jlees.miedits.appIconLook
+import com.jlees.miedits.data.AppIconStyle
 import com.jlees.miedits.data.PanArea
 import com.jlees.miedits.data.Settings
 import com.jlees.miedits.data.ThemeMode
@@ -38,6 +44,7 @@ fun lookAndFeelSection(vm: EditsViewModel): SettingsSection {
             SwitchItem("contrast", "Pure Black", "True black backgrounds in dark mode", s.pureBlack) { set { copy(pureBlack = it) } }
         },
         SettingsRow("Accent Color", "colour wallpaper material you dynamic") { AccentItem(vm) },
+        SettingsRow("App Icon", "launcher home screen icon light dark white black logo") { AppIconItem(vm) },
         SettingsHeading("Text"),
         SettingsRow("Font Size", "text scale app") {
             SliderItem("format_size", "Font Size", "UI font size throughout mi. Edits", s.fontScale, 0.8f, 1.2f) { set { copy(fontScale = it) } }
@@ -64,9 +71,6 @@ fun lookAndFeelSection(vm: EditsViewModel): SettingsSection {
             ChoiceItem("list", "List Style", "How the project list and Recently Deleted look", s.listStyle) { set { copy(listStyle = it) } }
         },
         SettingsRow("Status Bar", "clock battery immersive") { SwitchItem("battery_charging_full", "Status Bar", null, s.showStatusBar) { set { copy(showStatusBar = it) } } },
-        SettingsRow("Rotate Screen", "landscape portrait orientation sideways auto rotate lock") {
-            SwitchItem("screen_rotation", "Rotate Screen", "Turn mi. Edits sideways with your phone", s.rotateScreen) { set { copy(rotateScreen = it) } }
-        },
         SettingsHeading("Feedback"),
         SettingsRow("Gesture Haptics", "haptic feedback vibration vibrate haptics touch feel") {
             SwitchItem("vibration", "Gesture Haptics", "Haptic feedback when gestures are performed", s.hapticFeedback) { set { copy(hapticFeedback = it) } }
@@ -90,11 +94,37 @@ private fun AccentItem(vm: EditsViewModel) {
                     Modifier.size(48.dp).graphicsLayer { scaleX = scale; scaleY = scale }
                         .clip(if (selected) RoundedCornerShape(30) else CircleShape)
                         .background(if (isDyn) ui.cs.tertiaryContainer else Color(hexColor(hex)))
-                        .touchable { vm.updateSettings { copy(accentColor = hex) } },
+                        .touchable { vm.updateSettings { copy(accentColor = hex) } }
+                        .semantics { contentDescription = (if (isDyn) "Wallpaper colors" else com.jlees.miedits.logic.colorName(hexColor(hex))) + " accent" + if (selected) ", chosen" else "" },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (isDyn) Sym("wallpaper", 22f, ui.cs.onTertiaryContainer, label = "Wallpaper colors")
+                    if (isDyn) Sym("wallpaper", 22f, ui.cs.onTertiaryContainer)
                     if (selected && !isDyn) Sym("check", 22f, Color.White)
+                }
+            }
+        }
+    })
+}
+
+/** The home-screen icon's look: each one previewed as the home screen shows it, the picked one ringed in the accent. */
+@Composable
+private fun AppIconItem(vm: EditsViewModel) {
+    val ui = LocalUi.current
+    Item("apps", "App Icon", "How mi. Edits looks on your home screen", below = {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            AppIconStyle.entries.forEach { style ->
+                val selected = vm.settings.appIcon == style
+                val (bg, fg) = appIconLook(style)
+                Column(
+                    Modifier.clip(RoundedCornerShape(16.dp)).touchable { vm.updateSettings { copy(appIcon = style) } }.padding(8.dp)
+                        .semantics(mergeDescendants = true) { contentDescription = "${style.label} app icon" + if (selected) ", chosen" else "" },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    // a ring in the accent round the one picked (a gap of the row's own colour between)
+                    Box(Modifier.size(68.dp).border(3.dp, if (selected) ui.cs.primary else Color.Transparent, CircleShape), contentAlignment = Alignment.Center) {
+                        AppIconPreview(fg, bg, 56.dp)
+                    }
+                    Txt(style.label, 13f, if (selected) ui.cs.primary else ui.cs.onSurfaceVariant, if (selected) ui.bold else ui.semibold, Modifier.padding(top = 6.dp))
                 }
             }
         }

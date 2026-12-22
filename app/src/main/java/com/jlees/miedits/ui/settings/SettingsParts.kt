@@ -40,7 +40,7 @@ internal fun SectionHeader(icon: String?, title: String) {
     val ui = LocalUi.current
     Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 20.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) Sym(icon, 18f, ui.cs.primary, Modifier.padding(end = 8.dp))
-        Txt(title, 15f, ui.cs.primary, ui.bold)
+        Txt(title, 15f, ui.cs.primary, ui.bold, Modifier.asHeading())
     }
 }
 

@@ -23,14 +23,21 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun ClearableField(
     value: String, onChange: (String) -> Unit, fr: FocusRequester = remember { FocusRequester() }, placeholder: String? = null,
+    /** Several lines (words over a video), growing to about five. */
+    multiline: Boolean = false,
+    /** What's in it selected as it opens, so typing replaces it (a suggested "Folder 2" took what was typed after it). */
+    selectAll: Boolean = false,
 ) {
     val ui = LocalUi.current
+    var field by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(value, androidx.compose.ui.text.TextRange(if (selectAll) 0 else value.length, value.length))) }
+    if (field.text != value) field = field.copy(text = value, selection = androidx.compose.ui.text.TextRange(value.length))
     Row(
-        Modifier.fillMaxWidth().height(56.dp).background(ui.cs.surfaceContainerHighest, RoundedCornerShape(16.dp)).padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().then(if (multiline) Modifier.heightIn(min = 56.dp, max = 168.dp) else Modifier.height(56.dp))
+            .background(ui.cs.surfaceContainerHighest, RoundedCornerShape(16.dp)).padding(start = 16.dp, top = if (multiline) 8.dp else 0.dp, bottom = if (multiline) 8.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BasicTextField(
-            value, onChange, Modifier.weight(1f).focusRequester(fr), singleLine = true,
+            field, { field = it; if (it.text != value) onChange(it.text) }, Modifier.weight(1f).focusRequester(fr), singleLine = !multiline, maxLines = if (multiline) 5 else 1,
             textStyle = TextStyle(color = ui.cs.onSurface, fontFamily = ui.font, fontWeight = FontWeight.W600, fontSize = 16.sp),
             cursorBrush = SolidColor(ui.cs.primary),
             decorationBox = { inner ->

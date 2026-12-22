@@ -27,3 +27,6 @@ app/src/main/jniLibs/
 node_modules/
 docs/.next/
 docs/out/
+
+# the photo tools' models live in the "models" GitHub release (models/README.md)
+models/*.tflite

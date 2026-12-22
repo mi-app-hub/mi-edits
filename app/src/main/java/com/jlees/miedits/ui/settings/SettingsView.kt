@@ -7,7 +7,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -39,11 +38,11 @@ fun SettingsView(vm: EditsViewModel) {
     val list = rememberLazyListState()
     LaunchedEffect(search) { list.scrollToItem(0) }
 
-    val groups = listOf(projectsSection(vm), exportSection(vm), lookAndFeelSection(vm), gesturesSection(vm), deletedSection(vm), backupSection(vm), aboutSection(vm))
+    val groups = listOf(projectsSection(vm), exportSection(vm), lookAndFeelSection(vm), gesturesSection(vm), deletedSection(vm), photoToolsSection(vm), performanceSection(vm), backupSection(vm), aboutSection(vm))
     // the main page's headings, each over its own block of sections (by id): a new section is added to one here. The
     // family's order: the app's own first (under what it does), then Appearance, Navigation, Saved, General
     val headings = listOf(
-        "Editing" to listOf("projects", "export"),
+        "Editing" to listOf("projects", "export", "models", "performance"),
         "Appearance" to listOf("look"),
         "Navigation" to listOf("gestures"),
         "Saved" to listOf("deleted"),
@@ -71,7 +70,7 @@ fun SettingsView(vm: EditsViewModel) {
                         }
                     }
                 } else {
-                    if (visible.isEmpty()) item(key = "empty") { EmptyState("search", "No settings match \"$search\"", top = 60.dp) }
+                    if (visible.isEmpty()) item(key = "empty") { EmptyState("search", "No Matches", top = 60.dp) }
                     visible.forEach { (g, hits) ->
                         item(key = "h:${g.id}") { SectionHeader(g.icon, g.title) }
                         itemsIndexed(hits, key = { _, p -> "${g.id}:${p.heading}:${p.row.label}" }) { i, p ->
@@ -91,7 +90,7 @@ fun SettingsView(vm: EditsViewModel) {
             Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 20.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { openId = null }) { Sym("arrow_back", 24f, ui.cs.onSurface, label = "Back") }
                 Sym(page.icon, 22f, ui.cs.primary, Modifier.padding(start = 4.dp, end = 10.dp))
-                Txt(page.title, 22f, ui.cs.onSurface, ui.bold, maxLines = 1)
+                Txt(page.title, 22f, ui.cs.onSurface, ui.bold, Modifier.asHeading(), maxLines = 1)
             }
         }) { top ->
             val pageList = rememberLazyListState()
@@ -102,7 +101,7 @@ fun SettingsView(vm: EditsViewModel) {
             LaunchedEffect(page.id, target) {
                 if (target == null) return@LaunchedEffect
                 pageList.animateScrollToItem(target)
-                flash.animateTo(1f, tween(250)); flash.animateTo(0f, tween(900, delayMillis = 400))
+                flash.animateTo(1f, Motion.enter(150)); flash.animateTo(0f, Motion.exit(400, delay = 300))
                 found = null
             }
             LazyColumn(Modifier.fillMaxSize(), state = pageList, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = top, bottom = sheetPillSpace())) {
@@ -127,7 +126,7 @@ fun SettingsView(vm: EditsViewModel) {
             release = { up, speed ->
                 scope.launch {
                     if (up) { back.animateTo(1f, Motion.switcher, initialVelocity = speed); instant = true; openId = null }
-                    else back.animateTo(0f, tween(200))
+                    else back.animateTo(0f, Motion.noBounce())
                     backing = false; back.snapTo(0f)
                 }
             },
@@ -144,8 +143,11 @@ fun SettingsView(vm: EditsViewModel) {
             transitionSpec = {
                 if (instant) { instant = false; return@AnimatedContent EnterTransition.None togetherWith ExitTransition.None }
                 val forward = targetState != null
-                (slideInHorizontally(tween(220)) { if (forward) it / 3 else -it / 3 } + fadeIn(tween(160))) togetherWith
-                    (slideOutHorizontally(tween(220)) { if (forward) -it / 4 else it / 4 } + fadeOut(tween(120)))
+                // (back up a level faster than in: you're done with that page, the ux-motion review 2026-12-21)
+                if (forward) (slideInHorizontally(Motion.enter(220)) { it / 3 } + fadeIn(Motion.enter(160))) togetherWith
+                    (slideOutHorizontally(Motion.exit(220)) { -it / 4 } + fadeOut(Motion.exit(120)))
+                else (slideInHorizontally(Motion.enter(150)) { -it / 3 } + fadeIn(Motion.enter(100))) togetherWith
+                    (slideOutHorizontally(Motion.exit(150)) { it / 4 } + fadeOut(Motion.exit(100)))
             },
         ) { Page(it) }
         SheetSearchPill(search, { vm.settingsSearch = it; if (it.isNotEmpty()) openId = null })

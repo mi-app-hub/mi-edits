@@ -104,7 +104,7 @@ export default function Home() {
             Download the latest APK for Android and make your first edit in a minute.
           </p>
           <div className="flex flex-col items-center gap-6">
-             <a href={`${GITHUB_URL}/releases`} className="group flex items-center gap-4 bg-primary text-on-primary px-8 py-4 sm:px-12 sm:py-6 rounded-2xl sm:rounded-3xl font-black text-xl sm:text-2xl hover:scale-105 active:scale-95 transition-all shadow-2xl shadow-primary/30">
+             <a href={`${GITHUB_URL}/releases/latest`} className="group flex items-center gap-4 bg-primary text-on-primary px-8 py-4 sm:px-12 sm:py-6 rounded-2xl sm:rounded-3xl font-black text-xl sm:text-2xl hover:scale-105 active:scale-95 transition-all shadow-2xl shadow-primary/30">
                <Download size={28} />
                Install Latest APK
              </a>
@@ -121,13 +121,16 @@ export default function Home() {
 }
 
 /**
- * The other released mi. apps (the mi. brand standard's list of apps), each linking to its own site. Their icons are
- * copied into public/apps/ from each app's site, so nothing loads from elsewhere.
+ * The other mi. apps (the mi. brand standard's list of apps), released or not yet, each linking to its own site
+ * (mi-app-hub.github.io/mi-<app>, the family's pattern). Their icons are copied into public/apps/, so nothing loads from
+ * elsewhere.
  */
 const OTHER_APPS = [
   { name: "mi. Browser", line: "A simple, private browser built around one Pill", icon: "/apps/mi-browser.png", href: "https://mi-app-hub.github.io/mi-browser/" },
   { name: "mi. Notes", line: "Notes in folders on one calm page", icon: "/apps/mi-notes.png", href: "https://mi-app-hub.github.io/mi-notes/" },
-  { name: "mi. Budget", line: "Your purchases, budgets and subscriptions, private on your phone", icon: "/apps/mi-budget.svg", href: "https://mi-app-hub.github.io/mi-budget/" },
+  { name: "mi. Budget", line: "Your purchases, budgets and subscriptions, private on your phone", icon: "/apps/mi-budget.png", href: "https://mi-app-hub.github.io/mi-budget/" },
+  { name: "mi. Sports", line: "Live scores for the teams, players and leagues you follow", icon: "/apps/mi-sports.png", href: "https://mi-app-hub.github.io/mi-sports/" },
+  { name: "mi. Weather", line: "Every detail of the weather where you are, all inside the app", icon: "/apps/mi-weather.png", href: "https://mi-app-hub.github.io/mi-weather/" },
 ];
 
 function MoreApps() {

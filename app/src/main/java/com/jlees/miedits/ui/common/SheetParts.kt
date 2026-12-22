@@ -4,7 +4,6 @@ package com.jlees.miedits.ui.common
 import androidx.compose.ui.unit.Dp
 
 import androidx.compose.material3.IconButton
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -15,6 +14,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.layout.layout
@@ -72,6 +72,8 @@ fun BoxScope.SheetSearchPill(
     val back = LocalSheetBack.current
     val haptics = LocalHaptics.current
     var open by remember { mutableStateOf(false) }
+    // Back closes the ⋮ menu first, not the whole sheet (the usability audit 2026-12-21; the home Pill's menu did already)
+    androidx.activity.compose.BackHandler(open) { open = false }
     var typing by remember { mutableStateOf(false) }
     // the keyboard closed (Back, its own hide key): stop typing too, so the cursor goes and the Pill's swipes work again
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
@@ -88,7 +90,12 @@ fun BoxScope.SheetSearchPill(
     val density = LocalDensity.current
     // morphing with the bar's Pill: m = 0 the search Pill .. 1 the bar's Pill, from how far the sheet is out
     val from = back?.morphFrom?.invoke()
-    val m = if (from != null) kotlin.math.abs(back.slide()).coerceIn(0f, 1f) else 0f
+    // read where it's drawn (layout, layer, drawing), never here: read here, every frame of a sheet's slide recomposed
+    // the whole Pill. The composition only needs to know whether it's morphing at all, and past halfway
+    val mOf: () -> Float = { if (from != null) kotlin.math.abs(back!!.slide()).coerceIn(0f, 1f) else 0f }
+    val m by rememberUpdatedState(mOf)
+    val morphing by remember { derivedStateOf { m() > 0f } }
+    val pastHalf by remember { derivedStateOf { m() > 0.5f } }
     var rest by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) } // this Pill's own place (window px)
     Box(
         Modifier.align(Alignment.BottomCenter).fillMaxWidth().zIndex(1000f)
@@ -97,7 +104,7 @@ fun BoxScope.SheetSearchPill(
             .windowInsetsPadding(WindowInsets.navigationBars.exclude(WindowInsets.ime).only(WindowInsetsSides.Bottom))
             .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
     ) {
-        if (m > 0f && open) open = false // the menu folds away before the Pill morphs
+        if (morphing && open) open = false // the menu folds away before the Pill morphs
         // one reading of its own place for this frame: the layout below and the hiding check must agree. Read live in
         // the layer, the place could arrive after the layout had already gone unmorphed, and that frame flashed the
         // full-width Pill before the morph began
@@ -112,7 +119,7 @@ fun BoxScope.SheetSearchPill(
                     // unclipped: boundsInWindow cuts it to the sheet's own (still slid-away) bounds, leaving a sliver
                     if (back == null || back.width() > 0f) rest = androidx.compose.ui.geometry.Rect(it.positionInWindow(), it.size.toSize())
                 }
-                .morphToward(if (restNow != null) from else null, restNow, m)
+                .morphToward(if (restNow != null) from else null, restNow) { m() }
                 .panGesture(
                     enabled = back != null && !typing,
                     onStart = { val b = latestBack.value; upLevel = b?.inner != null; swipe = b?.inner ?: b?.close; progress = 0f; decided = false },
@@ -137,13 +144,14 @@ fun BoxScope.SheetSearchPill(
                 )
                 .graphicsLayer {
                     // the frames before its place is known: hidden, never drawn unmorphed at its full width
-                    alpha = if (from != null && (restNow == null || back.width() <= 0f) && m > 0f) 0f else 1f
+                    val mm = m()
+                    alpha = if (from != null && (restNow == null || back.width() <= 0f) && mm > 0f) 0f else 1f
                     // the Pill's rounding (still a pill when the menu makes it taller); fully round while morphing
                     val pillRadius = if (ui.radius >= 20) 35.dp.toPx() else (ui.radius * 2).dp.toPx()
-                    shape = RoundedCornerShape(if (m > 0f) size.height / 2 else minOf(pillRadius, size.height / 2))
-                    shadowElevation = androidx.compose.ui.util.lerp(10f, 6f, m).dp.toPx(); clip = true
+                    shape = RoundedCornerShape(if (mm > 0f) size.height / 2 else minOf(pillRadius, size.height / 2))
+                    shadowElevation = androidx.compose.ui.util.lerp(10f, 6f, mm).dp.toPx(); clip = true
                 }
-                .background(androidx.compose.ui.graphics.lerp(ui.pillBar, ui.cs.surfaceContainerHigh, m))
+                .drawBehind { drawRect(androidx.compose.ui.graphics.lerp(ui.pillBar, ui.cs.surfaceContainerHigh, m())) }
                 .padding(horizontal = 10.dp), // as the main Pill: its field sits 10dp inside the bar
         ) {
             androidx.compose.animation.AnimatedVisibility(
@@ -152,12 +160,12 @@ fun BoxScope.SheetSearchPill(
                 exit = androidx.compose.animation.shrinkVertically(Motion.exit(150), shrinkTowards = Alignment.Bottom) + androidx.compose.animation.fadeOut(Motion.exit(100)),
             ) { Column(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 2.dp)) { menu?.invoke(this) { open = false } } }
             Box(Modifier.fillMaxWidth().height(70.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.graphicsLayer { alpha = (1f - m * 2f).coerceIn(0f, 1f) }) {
+                Box(Modifier.graphicsLayer { alpha = (1f - m() * 2f).coerceIn(0f, 1f) }) {
                     SheetSearchField(value, onChange, placeholder = placeholder, onFocus = { typing = it; if (it) open = false /* typing closes the menu */ }, trailing = menu?.let { {
                         IconButton(onClick = { open = !open }) { Sym(if (open) "close" else "more_vert", 24f, ui.cs.onSurfaceVariant, label = if (open) "Close menu" else "More options") }
                     } })
                 }
-                if (m > 0.5f) Box(Modifier.wrapContentSize(unbounded = true).graphicsLayer { alpha = (m - 0.5f) * 2f }) { back?.morphContent?.invoke() }
+                if (pastHalf) Box(Modifier.wrapContentSize(unbounded = true).graphicsLayer { alpha = (m() - 0.5f) * 2f }) { back?.morphContent?.invoke() }
             }
         }
     }
@@ -168,11 +176,13 @@ fun BoxScope.SheetSearchPill(
  * [top] is the space above it; pages whose list starts lower pass less, so the message sits at the same height on all.
  */
 @Composable
-fun EmptyState(icon: String, text: String, top: Dp = 50.dp) {
+fun EmptyState(icon: String, text: String, top: Dp = 50.dp, hint: String? = null) {
     val ui = LocalUi.current
     Column(Modifier.fillMaxWidth().padding(top = top), horizontalAlignment = Alignment.CenterHorizontally) {
         Sym(icon, 50f, ui.cs.onSurfaceVariant)
         Txt(text, 16f, ui.cs.onSurfaceVariant, ui.semibold, Modifier.padding(top = 10.dp))
+        // what to do next, when there's something to do
+        hint?.let { Txt(it, 13f, ui.cs.onSurfaceVariant, ui.regular, Modifier.padding(top = 4.dp), lineHeight = 18f) }
     }
 }
 
@@ -180,15 +190,16 @@ fun EmptyState(icon: String, text: String, top: Dp = 50.dp) {
 @Composable
 fun SheetMenuItem(icon: String, label: String, onClick: () -> Unit) {
     val ui = LocalUi.current
-    Row(Modifier.fillMaxWidth().touchable(onClick = onClick).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).touchable(onClick = onClick).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
         Sym(icon, 18f, ui.cs.onSurface, Modifier.padding(end = 10.dp))
         Txt(label, 14f, ui.cs.onSurface, ui.semibold, Modifier.weight(1f))
     }
 }
 
 /** Lays the Pill out [m] of the way from its own place ([rest]) to [target]'s size and place (window px). */
-internal fun Modifier.morphToward(target: androidx.compose.ui.geometry.Rect?, rest: androidx.compose.ui.geometry.Rect?, m: Float) =
+internal fun Modifier.morphToward(target: androidx.compose.ui.geometry.Rect?, rest: androidx.compose.ui.geometry.Rect?, mOf: () -> Float) =
     layout { measurable, c ->
+        val m = mOf()
         if (target == null || rest == null || m <= 0f) {
             val p = measurable.measure(c)
             return@layout layout(p.width, p.height) { p.place(0, 0) }

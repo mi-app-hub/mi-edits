@@ -16,12 +16,14 @@ fun projectsSection(vm: EditsViewModel): SettingsSection {
     fun set(f: Settings.() -> Settings) = vm.updateSettings(f)
     return SettingsSection("projects", "Projects", "movie", "How projects appear and keep their media", listOf(
         SettingsHeading("Home"),
+        SettingsRow("Opens To", "home start first page default projects gallery open") { ChoiceItem("apps", "Opens To", "The page the home shows first", s.homeView) { set { copy(homeView = it) } } },
         SettingsRow("Layout", "grid list cards rows view thumbnails") { ChoiceItem("grid_view", "Layout", null, s.layout) { set { copy(layout = it) } } },
-        SettingsHeading("Media"),
-        SettingsRow("Copy Media", "copy files import storage space original moved deleted missing relink") {
-            SwitchItem("content_copy", "Copy Media", "Keep a copy of every added file, so projects work even if the original is moved", s.copyMedia) { set { copy(copyMedia = it) } }
+        SettingsRow("Gallery Grid", "gallery grid size columns tiles thumbnails small medium large pinch") {
+            ChoiceItem("image", "Gallery Grid", "How big the Gallery's photos are. Pinching the Gallery changes it too", s.galleryGrid) { set { copy(galleryGrid = it) } }
         },
-        SettingsRow("Kept Media", "storage space size copies recordings files media folder") { KeptMediaItem() },
+        SettingsHeading("Media"),
+        // (what was Copy Media, always on since 2026-12-15, was left an empty row that search still found: its words are here)
+        SettingsRow("Kept Media", "storage space size copies copy recordings files media folder import original moved deleted missing relink") { KeptMediaItem() },
     ))
 }
 

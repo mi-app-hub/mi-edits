@@ -20,3 +20,24 @@ val ACCENTS = listOf(
 
 /** "#RRGGBB" → ARGB long, mi. Edits' magenta when invalid. */
 fun hexColor(hex: String?): Long = hex?.removePrefix("#")?.takeIf { it.length == 6 }?.toLongOrNull(16)?.let { 0xFF000000 or it } ?: 0xFFE83E8C
+
+/**
+ * A plain name for [argb] ("Blue", "Light Gray"), so a screen reader can tell swatches apart; by hue, or by lightness
+ * for the near-greys.
+ */
+fun colorName(argb: Long): String {
+    val r = ((argb shr 16) and 0xFF) / 255f; val g = ((argb shr 8) and 0xFF) / 255f; val b = (argb and 0xFF) / 255f
+    val max = maxOf(r, g, b); val min = minOf(r, g, b); val d = max - min
+    if (d < 0.12f || (max > 0f && d / max < 0.15f)) return when {
+        max > 0.92f -> "White"; max > 0.65f -> "Light Gray"; max > 0.3f -> "Gray"; max > 0.12f -> "Dark Gray"; else -> "Black"
+    }
+    val h = when (max) {
+        r -> 60f * (((g - b) / d) % 6f)
+        g -> 60f * ((b - r) / d + 2f)
+        else -> 60f * ((r - g) / d + 4f)
+    }.let { if (it < 0f) it + 360f else it }
+    return when {
+        h < 15f || h >= 345f -> "Red"; h < 40f -> "Orange"; h < 70f -> "Yellow"; h < 160f -> "Green"
+        h < 195f -> "Teal"; h < 255f -> "Blue"; h < 290f -> "Purple"; else -> "Pink"
+    }
+}

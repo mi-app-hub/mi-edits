@@ -1,5 +1,6 @@
-// In-app update check against GitHub Releases (latest non-prerelease, tag "vX.Y.Z", one .apk asset). The only
-// connection mi. Edits makes: it asks GitHub whether there's a newer version, and downloads it if you say Install.
+// In-app update check against GitHub Releases (latest non-prerelease, tag "vX.Y.Z", one .apk asset): it asks GitHub
+// whether there's a newer version, and downloads it if you say Install. (mi. Edits' one other connection, also GitHub's,
+// is the photo tools' models: photo/Models.kt, through [github] here.)
 package com.jlees.miedits.update
 
 import android.content.Context
@@ -8,6 +9,8 @@ import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import com.jlees.miedits.data.copyCapped
+import com.jlees.miedits.data.readCapped
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -43,38 +46,57 @@ object Updates {
      */
     suspend fun check(current: String): Result<Release?> = withContext(Dispatchers.IO) {
         runCatching {
-            val conn = (URL(LATEST).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 10_000; readTimeout = 10_000
-                setRequestProperty("Accept", "application/vnd.github+json")
-            }
-            if (conn.responseCode == 404) return@runCatching null
-            val json = JSONObject(conn.inputStream.use { it.readBytes().decodeToString() })
-            val tag = json.getString("tag_name")
-            val assets = json.getJSONArray("assets")
-            val apk = (0 until assets.length()).map { assets.getJSONObject(it).getString("browser_download_url") }
-                // only accept APKs served from GitHub itself
-                .firstOrNull { it.endsWith(".apk") && URL(it).host.equals("github.com", ignoreCase = true) }
-            if (apk != null && isNewer(tag, current)) Release(tag.removePrefix("v"), apk) else null
+            github(LATEST) { conn -> if (conn.responseCode == 404) null else pickRelease(conn.inputStream.use { it.readCapped(MAX_ANSWER).decodeToString() }, current) }
         }
     }
 
+    /** From GitHub's latest-release answer: the release if it's newer than [current] and has an APK served by GitHub itself. */
+    fun pickRelease(json: String, current: String): Release? {
+        val o = JSONObject(json)
+        val tag = o.getString("tag_name")
+        val assets = o.getJSONArray("assets")
+        val apk = (0 until assets.length()).map { assets.getJSONObject(it).getString("browser_download_url") }
+            // only accept APKs served from GitHub itself
+            .firstOrNull { it.endsWith(".apk") && runCatching { URL(it).host.equals("github.com", ignoreCase = true) }.getOrDefault(false) }
+        return if (apk != null && isNewer(tag, current)) Release(tag.removePrefix("v"), apk) else null
+    }
+
     /**
-     * Downloads the APK into the app cache and hands it to the system package installer. Android shows its own
+     * A request to GitHub, closed after: only what it needs is sent. Android's default User-Agent names the phone's
+     * model and build; this names only the app.
+     */
+    internal fun <T> github(url: String, readTimeoutMs: Int = 10_000, api: Boolean = true, use: (HttpURLConnection) -> T): T {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10_000; readTimeout = readTimeoutMs
+            if (api) setRequestProperty("Accept", "application/vnd.github+json") // (not on the APK's own download)
+            setRequestProperty("User-Agent", "mi-edits")
+        }
+        try { return use(conn) } finally { conn.disconnect() }
+    }
+
+    /** The most a GitHub answer (a release, the models' list) is read to: far past any real one (the audit 2026-12-20). */
+    const val MAX_ANSWER = 2 shl 20
+    /** The most an update's APK is read to. */
+    const val MAX_APK = 512L shl 20
+
+
+    /** [input] into [f] whole, or nothing: a failed or over-cap download left up to [MAX_APK] in the cache (the audit 2026-12-20). */
+    internal fun savedWhole(input: java.io.InputStream, f: File, max: Long) =
+        runCatching { f.outputStream().use { input.copyCapped(it, max) } }.onFailure { f.delete() }.getOrThrow()
+
+    /**
+     * Downloads the APK into the app cache, for [handOver] to give the system package installer. Android shows its own
      * confirmation (and, the first time, asks to allow installs from mi. Edits). It only accepts the update if it's
      * signed with the same key as the installed app, and keeps all its data.
      */
-    suspend fun downloadAndInstall(ctx: Context, release: Release) {
-        val file = withContext(Dispatchers.IO) {
+    suspend fun download(ctx: Context, release: Release): File = withContext(Dispatchers.IO) {
             val dir = File(ctx.cacheDir, "updates").apply { deleteRecursively(); mkdirs() }
             File(dir, "mi-edits-${release.version}.apk").also { f ->
-                val conn = (URL(release.apkUrl).openConnection() as HttpURLConnection).apply { connectTimeout = 10_000; readTimeout = 30_000 }
-                conn.inputStream.use { input -> f.outputStream().use { input.copyTo(it) } }
+                // (only GitHub's file itself: an error page was handed to the installer as an APK, the audit 2026-12-20)
+                github(release.apkUrl, readTimeoutMs = 30_000, api = false) { conn ->
+                    if (conn.responseCode != HttpURLConnection.HTTP_OK) throw java.io.IOException("update download: ${conn.responseCode}")
+                    conn.inputStream.use { savedWhole(it, f, MAX_APK) }
+                }
             }
-        }
-        val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
-        ctx.startActivity(
-            Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
     }
 }

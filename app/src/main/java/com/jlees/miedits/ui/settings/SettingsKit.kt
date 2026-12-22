@@ -61,20 +61,28 @@ class SettingsSection(val id: String, val title: String, val icon: String, val s
 /**
  * The one row layout every setting uses: icon in a tonal circle, title, optional explanation, optional trailing
  * control, and optional content underneath (choices, slider, swatches). [onClick] makes the whole row the target.
+ * [leading]: something of its own in place of the icon circle (another mi. app's icon), at the same 40dp.
  */
 @Composable
 fun Item(
     icon: String, title: String, subtitle: String? = null, danger: Boolean = false,
     onClick: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null, below: (@Composable () -> Unit)? = null,
+    leading: (@Composable () -> Unit)? = null,
+    /** A switch row's state: the row is a switch to screen readers, [onClick] turning it. */
+    switched: Boolean? = null,
 ) {
     val ui = LocalUi.current
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().then(if (onClick != null) Modifier.touchable(onClick = onClick) else Modifier)
+            Modifier.fillMaxWidth().then(when {
+                onClick != null && switched != null -> Modifier.switchable(switched) { onClick() }
+                onClick != null -> Modifier.touchable(onClick = onClick)
+                else -> Modifier
+            })
                 .heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
+            if (leading != null) leading() else Box(
                 // tinted with the accent's secondary container; red for a dangerous row
                 Modifier.size(40.dp).clip(CircleShape).background(if (danger) ui.cs.errorContainer else ui.cs.secondaryContainer),
                 contentAlignment = Alignment.Center,
@@ -91,7 +99,7 @@ fun Item(
 
 @Composable
 fun SwitchItem(icon: String, title: String, subtitle: String?, value: Boolean, onChange: (Boolean) -> Unit) =
-    Item(icon, title, subtitle, onClick = { onChange(!value) }, trailing = { MiSwitch(value) })
+    Item(icon, title, subtitle, onClick = { onChange(!value) }, trailing = { MiSwitch(value) }, switched = value)
 
 @Composable
 fun ChoiceItem(icon: String, title: String, subtitle: String?, options: List<Pair<String, String>>, value: String, onPick: (String) -> Unit) =
@@ -114,12 +122,47 @@ fun SliderItem(icon: String, title: String, subtitle: String?, value: Float, min
         below = {
             val state = rememberSliderState(value, Math.round((max - min) / 0.1f) - 1, trackRange = min..max)
             state.value = value // follows the setting (a reset, a restore)
-            Slider(state, onValueChange = { onChange(Math.round(it * 10f) / 10f) })
+            Slider(state, onValueChange = { onChange(Math.round(it * 10f) / 10f) }, thumb = { SliderThumb() }, track = { SliderTrack(it) })
         },
     )
 }
 
-/** A row that opens a short list under itself (Credits). */
+/** Every slider's thumb (as the editors' LookSlider): a round dot, never Material's upright line. */
+@Composable
+fun SliderThumb() = Box(Modifier.size(18.dp).background(LocalUi.current.cs.primary, androidx.compose.foundation.shape.CircleShape))
+
+/** Every slider's track (as LookSlider's): a 6dp rail, filled up to the thumb. */
+@Composable
+fun SliderTrack(state: androidx.compose.material3.SliderState) {
+    val ui = LocalUi.current
+    val rail = ui.cs.surfaceContainerHighest; val fill = ui.cs.primary
+    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(6.dp)) {
+        val x = state.coercedValueAsFraction * size.width
+        val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
+        drawRoundRect(rail, cornerRadius = r)
+        drawRoundRect(fill, size = androidx.compose.ui.geometry.Size(x.coerceIn(0f, size.width), size.height), cornerRadius = r)
+    }
+}
+
+/** One option under an expanded row: lined up under the row's title, an optional [leading] picture, the label over an
+ *  optional [detail], and a check when it's the [selected] one. */
+@Composable
+fun OptionRow(label: String, selected: Boolean, leading: (@Composable () -> Unit)? = null, detail: String? = null, onClick: () -> Unit) {
+    val ui = LocalUi.current
+    Row(
+        Modifier.fillMaxWidth().touchable(onClick = onClick).heightIn(min = 48.dp).padding(start = 72.dp, end = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (leading != null) Box(Modifier.padding(end = 12.dp)) { leading() }
+        Column(Modifier.weight(1f).padding(vertical = if (detail != null) 6.dp else 0.dp)) {
+            Txt(label, 15f, ui.cs.onSurface, ui.semibold)
+            detail?.let { Txt(it, 12f, ui.cs.onSurfaceVariant, ui.regular, maxLines = 2) }
+        }
+        if (selected) Sym("check", 20f, ui.cs.primary)
+    }
+}
+
+/** A row that opens a short list under itself (Credits, More mi. Apps). */
 @Composable
 fun ExpandItem(icon: String, title: String, subtitle: String?, content: @Composable () -> Unit) {
     var open by remember { mutableStateOf(false) }

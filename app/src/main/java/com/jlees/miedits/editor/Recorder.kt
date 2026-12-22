@@ -8,7 +8,8 @@ import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,51 +28,101 @@ import java.io.File
 private class Recording(ctx: Context) {
     val file: File = MediaFiles.newRecording(ctx)
     private val rec = (if (Build.VERSION.SDK_INT >= 31) MediaRecorder(ctx) else @Suppress("DEPRECATION") MediaRecorder()).apply {
-        setAudioSource(MediaRecorder.AudioSource.MIC)
-        setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-        setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-        setAudioSamplingRate(48000)
-        setAudioEncodingBitRate(128_000)
-        setOutputFile(file.path)
-        prepare()
-        start()
+        // a microphone that won't start (busy in a call, permission taken back): let go of it and the empty file
+        try {
+            setAudioSource(MediaRecorder.AudioSource.MIC)
+            setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            setAudioSamplingRate(48000)
+            setAudioEncodingBitRate(128_000)
+            setOutputFile(file.path)
+            prepare()
+            start()
+        } catch (e: Exception) { release(); file.delete(); throw e }
     }
     val startedAt = System.currentTimeMillis()
+    /** How loud it's been since last asked (0..1). */
+    fun level(): Float = runCatching { rec.maxAmplitude / 32767f }.getOrDefault(0f).coerceIn(0f, 1f)
     fun stop(): File? = runCatching { rec.stop(); rec.release(); file }.getOrElse { rec.release(); file.delete(); null }
-    fun cancel() { runCatching { rec.stop() }; rec.release(); file.delete() }
 }
 
 /**
- * The recorder, a panel up from the bottom while [open]: the time so far, Stop (keeps it: [onDone] gets the file) and Cancel.
- * It starts recording as it opens; a microphone that can't start says so and closes.
+ * The recorder, inside the editor Pill: ready to record (it doesn't start by itself), then the
+ * time so far. Record starts it, Stop keeps it ([onDone] gets the file), Discard sets it aside behind an Undo. A microphone that can't
+ * start says so.
  */
 @Composable
-fun BoxScope.RecorderPanel(open: Boolean, onSize: (Int) -> Unit, title: String, onDone: (File?) -> Unit) {
+fun RecorderContent(title: String, info: String, onStart: () -> Unit = {}, onDone: (File?) -> Unit) {
     val ui = LocalUi.current
     val ctx = LocalContext.current
     var rec by remember { mutableStateOf<Recording?>(null) }
     var elapsed by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(open) {
-        if (!open) return@LaunchedEffect
-        rec = runCatching { Recording(ctx) }.getOrNull()
-        if (rec == null) { Notices.show("Couldn't start recording"); onDone(null); return@LaunchedEffect }
-        while (rec != null) { elapsed = System.currentTimeMillis() - rec!!.startedAt; delay(250) } // whole seconds show
+    // the time so far, and how loud the microphone's hearing it (a bar every 80ms, the newest at the right)
+    val levels = remember { androidx.compose.runtime.mutableStateListOf<Float>() }
+    LaunchedEffect(rec) {
+        val r = rec ?: return@LaunchedEffect
+        levels.clear()
+        while (rec === r) {
+            elapsed = System.currentTimeMillis() - r.startedAt
+            levels.add(kotlin.math.sqrt(r.level())); if (levels.size > LEVEL_BARS) levels.removeAt(0)
+            delay(80)
+        }
     }
+    fun start() {
+        rec = runCatching { Recording(ctx) }.getOrNull()
+        if (rec == null) Notices.show("Couldn't start recording") else onStart()
+    }
+    fun stop() { val f = rec?.stop(); rec = null; onDone(f) }
+    // Discard mid-take keeps the take aside behind an Undo (it sat where Close was: one tap lost a voiceover, the
+    // usability audit 2026-12-21); Close before a take just puts the recorder away
+    fun cancel() { val f = rec?.stop(); rec = null; onDone(null); discardedTake(f, onDone)?.let { Notices.current = it } }
+    // putting it away (Back, the handle) during a take stops and keeps it: only Cancel throws a recording away
+    fun leave() { if (rec != null) stop() else cancel() }
     // leaving the app stops it, keeping what was recorded: Android silences the microphone for apps out of sight
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { rec?.let { r -> rec = null; onDone(r.stop()) } }
-    DisposableEffect(Unit) { onDispose { rec?.cancel(); rec = null } }
-    EditorPanel(open, onClose = { rec?.cancel(); rec = null; onDone(null) }, onSize = onSize, maxHeight = 400.dp) {
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Txt(title, 16f, ui.cs.onSurface, ui.bold)
-            Txt(clock(elapsed), 40f, ui.cs.onSurface, ui.extrabold, Modifier.padding(vertical = 8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                OutlinedButton({ rec?.cancel(); rec = null; onDone(null) }, Modifier.height(48.dp)) { Txt("Cancel", 15f, ui.cs.primary, ui.bold) }
-                // Stop: a big round button in the error colour, the record mark's
-                Box(
-                    Modifier.size(64.dp).clip(CircleShape).background(ui.cs.error).touchable { val f = rec?.stop(); rec = null; onDone(f) },
-                    contentAlignment = Alignment.Center,
-                ) { Sym("stop", 32f, ui.cs.onError, label = "Stop recording") }
+    // and so does the editor closing round it (its back arrow, the Pill's swipe up)
+    DisposableEffect(Unit) { onDispose { rec?.let { r -> rec = null; onDone(r.stop()) } } }
+    val recording = rec != null
+    androidx.activity.compose.BackHandler { leave() }
+    // inside the editor Pill, which grows round it: what it records (an ⓘ for more), how loud it's hearing it, then
+    // Cancel, the big Record (a red dot) or Stop (a square), and the time
+    PillPanel(onClose = ::leave) {
+        PanelHeader(title, info = info)
+        val bar = if (recording) ui.cs.error else ui.cs.outlineVariant
+        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 4.dp)
+            .semantics { contentDescription = if (recording) "Microphone level" else "Not recording" }) {
+            val step = size.width / LEVEL_BARS; val mid = size.height / 2
+            for (i in 0 until LEVEL_BARS) {
+                val v = levels.getOrNull(i - (LEVEL_BARS - levels.size)) ?: 0f
+                val hh = maxOf(1.5.dp.toPx(), v * size.height / 2)
+                drawLine(bar, androidx.compose.ui.geometry.Offset(i * step + step / 2, mid - hh), androidx.compose.ui.geometry.Offset(i * step + step / 2, mid + hh), step * 0.5f,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                com.jlees.miedits.ui.common.SoftButton(::cancel, danger = recording) { Txt(if (recording) "Discard" else "Close", 15f, if (recording) ui.cs.onErrorContainer else ui.cs.primary, ui.bold) }
+            }
+            Box(
+                Modifier.size(72.dp).clip(CircleShape).background(ui.cs.error).touchable { if (recording) stop() else start() },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (recording) Sym("stop", 34f, ui.cs.onError, label = "Stop recording")
+                else Box(Modifier.size(28.dp).clip(CircleShape).background(ui.cs.onError).semantics { contentDescription = "Start recording" })
+            }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                Txt(clock(elapsed), 24f, if (recording) ui.cs.error else ui.cs.onSurfaceVariant, ui.extrabold, Modifier.padding(end = 8.dp), scaled = false)
             }
         }
     }
 }
+
+/**
+ * A take thrown away mid-recording: "Recording discarded · Undo", which puts [file] in as Stop would ([keep]). Left, it
+ * belongs to no project, so the media cleaner takes it.
+ */
+internal fun discardedTake(file: File?, keep: (File) -> Unit): com.jlees.miedits.ui.common.Undo? =
+    file?.let { f -> com.jlees.miedits.ui.common.Undo("Recording discarded") { if (f.exists()) keep(f) } }
+
+/** How many level bars the recorder shows (about 3 seconds of them). */
+private const val LEVEL_BARS = 40

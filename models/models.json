@@ -1,0 +1,25 @@
+{
+  "models": [
+    {
+      "id": "select",
+      "format": 1,
+      "file": "magic_touch.tflite",
+      "sha256": "e24338a717c1b7ad8d159666677ef400babb7f33b8ad60c4d96db4ecf694cd25",
+      "bytes": 6227884
+    },
+    {
+      "id": "erase",
+      "format": 1,
+      "file": "migan_512.tflite",
+      "sha256": "ef53f8dca69e5ce29629441128322c4d9a0a527b2a043703e0ab497f2463c25f",
+      "bytes": 16312640
+    },
+    {
+      "id": "upscale",
+      "format": 1,
+      "file": "real_esrgan_x4.tflite",
+      "sha256": "fab7dbebfe253971b8b08c481d56c0bd0d10c89adf1e7b824183b62c9638fbc7",
+      "bytes": 4878692
+    }
+  ]
+}

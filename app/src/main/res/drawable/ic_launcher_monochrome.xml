@@ -7,15 +7,18 @@
     <group android:translateX="30.67" android:translateY="30.67" android:scaleX="0.467" android:scaleY="0.467">
         <group>
             <clip-path android:pathData="M-60,-60 H160 V160 H-60 Z M58,78 a20,20 0 1,0 40,0 a20,20 0 1,0 -40,0 Z" />
-            <path android:fillColor="#FFFFFFFF" android:pathData="M22,42 H74 A10,10 0 0 1 84,52 V76 A10,10 0 0 1 74,86 H22 A10,10 0 0 1 12,76 V52 A10,10 0 0 1 22,42 Z" />
-            <group android:pivotX="12" android:pivotY="34" android:rotation="-14">
-                <group>
-                    <clip-path android:pathData="M-60,-60 H160 V160 H-60 Z M28.71,18.31 L20.61,39.93 L25.29,41.69 L33.39,20.07 Z" />
+            <!-- the glyph 12% larger, inside the ring's clip so the ring stays put -->
+            <group android:pivotX="50" android:pivotY="50" android:scaleX="1.12" android:scaleY="1.12">
+                <path android:fillColor="#FFFFFFFF" android:pathData="M22,42 H74 A10,10 0 0 1 84,52 V76 A10,10 0 0 1 74,86 H22 A10,10 0 0 1 12,76 V52 A10,10 0 0 1 22,42 Z" />
+                <group android:pivotX="12" android:pivotY="34" android:rotation="-14">
                     <group>
-                        <clip-path android:pathData="M-60,-60 H160 V160 H-60 Z M46.71,18.31 L38.61,39.93 L43.29,41.69 L51.39,20.07 Z" />
+                        <clip-path android:pathData="M-60,-60 H160 V160 H-60 Z M28.71,18.31 L20.61,39.93 L25.29,41.69 L33.39,20.07 Z" />
                         <group>
-                            <clip-path android:pathData="M-60,-60 H160 V160 H-60 Z M64.71,18.31 L56.61,39.93 L61.29,41.69 L69.39,20.07 Z" />
-                            <path android:fillColor="#FFFFFFFF" android:pathData="M17,22 H79 A5,5 0 0 1 84,27 V33 A5,5 0 0 1 79,38 H17 A5,5 0 0 1 12,33 V27 A5,5 0 0 1 17,22 Z" />
+                            <clip-path android:pathData="M-60,-60 H160 V160 H-60 Z M46.71,18.31 L38.61,39.93 L43.29,41.69 L51.39,20.07 Z" />
+                            <group>
+                                <clip-path android:pathData="M-60,-60 H160 V160 H-60 Z M64.71,18.31 L56.61,39.93 L61.29,41.69 L69.39,20.07 Z" />
+                                <path android:fillColor="#FFFFFFFF" android:pathData="M17,22 H79 A5,5 0 0 1 84,27 V33 A5,5 0 0 1 79,38 H17 A5,5 0 0 1 12,33 V27 A5,5 0 0 1 17,22 Z" />
+                            </group>
                         </group>
                     </group>
                 </group>

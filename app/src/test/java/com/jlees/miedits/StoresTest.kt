@@ -44,7 +44,7 @@ class StoresTest {
     @Test fun leavingWritesOnlyWhatChanged() {
         var value = Settings()
         val writes = ArrayList<Settings>()
-        val saver = Saver(0, { value }) { writes += it }
+        val saver = Saver(0, { value }) { writes += it; true }
         saver.writeNow(); saver.writeNow()
         assertEquals(1, writes.size) // the second time nothing had changed
         value = value.copy(pureBlack = true)

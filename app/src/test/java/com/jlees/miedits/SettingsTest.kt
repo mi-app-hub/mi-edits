@@ -11,6 +11,9 @@ import com.jlees.miedits.ui.settings.searchSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.jlees.miedits.data.saveTo
+import com.jlees.miedits.data.saveFolder
+import com.jlees.miedits.data.withSaveTo
 
 class SettingsTest {
     @Test fun valuesNoScreenCouldSetAreRepaired() {
@@ -47,5 +50,26 @@ class SettingsTest {
         assertEquals(2, searchSettings(groups, "look & feel").single().second.size) // the section's title: all of it
         assertEquals(listOf("Pure Black", "Theme"), searchSettings(groups, "colors").single().second.map { it.row.label }) // a heading
         assertTrue(searchSettings(groups, "  ").isEmpty())
+    }
+
+    @Test fun eachKindOfExportHasItsOwnPlaceDefaultingToVideos() {
+        val s = com.jlees.miedits.data.Settings(saveTo = com.jlees.miedits.data.SaveTo.FOLDER, saveFolder = "tree:v")
+        // not chosen yet: audio and photos go where videos do (as everything did before)
+        assertEquals(com.jlees.miedits.data.SaveTo.FOLDER, s.saveTo(com.jlees.miedits.data.ExportKind.PHOTO))
+        assertEquals("tree:v", s.saveFolder(com.jlees.miedits.data.ExportKind.AUDIO))
+        val t = s.withSaveTo(com.jlees.miedits.data.ExportKind.PHOTO, com.jlees.miedits.data.SaveTo.GALLERY)
+        assertEquals(com.jlees.miedits.data.SaveTo.GALLERY, t.saveTo(com.jlees.miedits.data.ExportKind.PHOTO))
+        assertEquals(com.jlees.miedits.data.SaveTo.FOLDER, t.saveTo(com.jlees.miedits.data.ExportKind.VIDEO))
+        // a folder choice with no folder (a damaged file) goes back to following videos
+        assertEquals(null, com.jlees.miedits.data.Settings(audioSaveTo = com.jlees.miedits.data.SaveTo.FOLDER).sanitized().audioSaveTo)
+    }
+
+    // a place to pan that a newer version added is left out, not every setting lost
+    @Test fun anUnknownPanAreaIsLeftOut() {
+        val s = com.jlees.miedits.data.json.decodeFromString(Settings.serializer(), """{"pureBlack":true,"panAreas":["settings","somewhere-new"]}""")
+        assertTrue(s.pureBlack)
+        assertEquals(setOf(com.jlees.miedits.data.PanArea.SETTINGS), s.panAreas)
+        // and written as it was
+        assertTrue(com.jlees.miedits.data.json.encodeToString(Settings.serializer(), s).contains("\"settings\""))
     }
 }

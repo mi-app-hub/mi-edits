@@ -49,8 +49,9 @@ ffmpeg/build.sh                # FFmpeg 7.1, LGPL only, arm64 (into app/src/main
 
             <Block id="format" icon={<Clapperboard size={24} />} title="The Project Format">
               <p>
-                A project only points at media: <code>content://</code> uris kept with a persistable permission, or{" "}
-                <code>file://</code> for mi. Edits&apos; own copies and recordings. Nothing ever changes a user&apos;s file. The
+                A project points at media in mi. Edits&apos; own folder (<code>file://</code>): every file added is copied in
+                (and a project made before that has its files copied in when it&apos;s opened), and recordings are made
+                there. Nothing ever changes a user&apos;s file. The
                 format changes only by adding fields with defaults, and enums keep their saved names, so older and newer
                 versions read each other&apos;s projects and backups.
               </p>
@@ -85,7 +86,7 @@ ffmpeg/build.sh                # FFmpeg 7.1, LGPL only, arm64 (into app/src/main
             <Block id="ffmpeg" icon={<Cpu size={24} />} title="FFmpeg">
               <p>
                 <code>ffmpeg/build.sh</code> builds FFmpeg with only the decoders, encoders, formats and filters mi. Edits
-                uses, LGPL only (so the app stays MIT), with video encoded by the phone&apos;s hardware through MediaCodec and
+                uses, LGPL only (so the app stays MIT), with video encoded by FFmpeg&apos;s own MPEG-4 encoder, WebM by libvpx and
                 MP3 by LAME. It runs as its own process from the app&apos;s native library folder. Picked files are copied
                 into the cache for each run, since a child process can&apos;t read MediaProvider&apos;s handles. It&apos;s linked for
                 16 KB memory pages.

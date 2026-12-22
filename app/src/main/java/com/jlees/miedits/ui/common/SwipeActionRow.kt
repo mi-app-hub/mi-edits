@@ -46,12 +46,17 @@ import kotlin.math.roundToInt
  *   gets the answer's callback. No: the row slides back; yes: it's left for the list to remove. Without it, the row
  *   slides away and [onDelete] runs.
  */
+/** A swipe row's actions for screen readers: the row's content adds this to its tappable node. */
+val LocalRowActions = androidx.compose.runtime.staticCompositionLocalOf<Modifier> { Modifier }
+
 @Composable
 fun SwipeActionRow(
     onDelete: () -> Unit, modifier: Modifier = Modifier, onEdit: (() -> Unit)? = null,
     askDelete: ((answer: (Boolean) -> Unit) -> Unit)? = null,
     /** The right swipe's icon and screen-reader name (mi. Notes: pin). */
     editIcon: String = "edit", editLabel: String = "Edit",
+    /** The delete's screen-reader name ("Delete Forever" where it can't be undone). */
+    deleteLabel: String = "Delete",
     content: @Composable () -> Unit,
 ) {
     val ui = LocalUi.current
@@ -86,14 +91,17 @@ fun SwipeActionRow(
                     if (tx <= 0) 0f else interp(reach(), listOf(0f, 0.35f, 1f, 1.15f), listOf(0.4f, 1f, 1f, 1.25f))
                 }
             }
+            // screen readers can't swipe: the same actions, as accessibility actions on the row's own tappable node (the
+            // content puts LocalRowActions there: on a wrapper here, the screen reader never reached them)
+            val actions = Modifier.semantics {
+                customActions = listOfNotNull(
+                    // asks first where the swipe does (screen readers never skip a "can't be undone" question)
+                    CustomAccessibilityAction(deleteLabel) { askDelete?.invoke { yes -> if (yes) onDelete() } ?: onDelete(); true },
+                    onEdit?.let { edit -> CustomAccessibilityAction(editLabel) { edit(); true } },
+                )
+            }
             Box(
-                // screen readers can't swipe: the same actions, as accessibility actions on the row
-                Modifier.semantics {
-                    customActions = listOfNotNull(
-                        CustomAccessibilityAction("Delete") { onDelete(); true },
-                        onEdit?.let { edit -> CustomAccessibilityAction(editLabel) { edit(); true } },
-                    )
-                }.offset { IntOffset(tx.roundToInt(), 0) }.draggable(
+                Modifier.offset { IntOffset(tx.roundToInt(), 0) }.draggable(
                     rememberDraggableState { d ->
                         if (deleting) return@rememberDraggableState
                         tx = (tx + d).coerceAtMost(if (onEdit != null) Float.MAX_VALUE else 0f)
@@ -122,7 +130,7 @@ fun SwipeActionRow(
                         }
                     },
                 ),
-            ) { content() }
+            ) { androidx.compose.runtime.CompositionLocalProvider(LocalRowActions provides actions, content = content) }
         }
     }
 }

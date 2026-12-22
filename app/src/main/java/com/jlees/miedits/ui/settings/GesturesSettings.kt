@@ -10,6 +10,6 @@ fun gesturesSection(vm: EditsViewModel) = SettingsSection("gestures", "Gestures"
     },
     SettingsHeading("Editor"),
     SettingsRow("Two-Finger Undo", "two finger tap undo gesture") {
-        SwitchItem("undo", "Two-Finger Undo", "Tap with two fingers to undo", vm.settings.twoFingerUndo) { vm.updateSettings { copy(twoFingerUndo = it) } }
+        SwitchItem("undo", "Two-Finger Undo", "Tap the timeline with two fingers to undo", vm.settings.twoFingerUndo) { vm.updateSettings { copy(twoFingerUndo = it) } }
     },
 ))

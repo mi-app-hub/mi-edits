@@ -3,6 +3,8 @@
 // The rules (when to show, how the notes' markdown becomes blocks) are pure functions below; WhatsNew holds the state.
 package com.jlees.miedits.update
 
+import com.jlees.miedits.data.readCapped
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,8 +31,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.FileNotFoundException
-import java.net.HttpURLConnection
-import java.net.URL
 
 /** What to do at launch about What's New. */
 enum class WhatsNewStep { SHOW, RECORD, NONE }
@@ -86,13 +86,11 @@ private fun clean(s: String) = LINK.replace(s.trim()) { it.groupValues[1] }
 
 /** Asks GitHub for the release tagged "v[version]": its notes, null when there's no such release (or no notes). */
 internal suspend fun fetchReleaseNotes(version: String): ReleaseNotes? = withContext(Dispatchers.IO) {
-    val conn = (URL("https://api.github.com/repos/$REPO/releases/tags/v$version").openConnection() as HttpURLConnection).apply {
-        connectTimeout = 10_000; readTimeout = 10_000
-        setRequestProperty("Accept", "application/vnd.github+json")
-    }
     try {
-        val body = JSONObject(conn.inputStream.use { it.readBytes().decodeToString() }).optString("body")
-        body.takeIf { it.isNotBlank() }?.let { parseReleaseNotes(version, it) }
+        Updates.github("https://api.github.com/repos/$REPO/releases/tags/v$version") { conn ->
+            val body = JSONObject(conn.inputStream.use { it.readCapped(Updates.MAX_ANSWER).decodeToString() }).optString("body")
+            body.takeIf { it.isNotBlank() }?.let { parseReleaseNotes(version, it) }
+        }
     } catch (_: FileNotFoundException) { null } // 404: this version has no release
 }
 
@@ -131,7 +129,7 @@ fun WhatsNewDialog(vm: EditsViewModel) {
     if (shown != null) last = shown
     val n = last ?: return
     ModalFrame(shown != null, onDismiss = { vm.whatsNew.dismiss() }) {
-        DialogCard("What's New in ${n.version}", actions = { DialogAction("Got It") { vm.whatsNew.dismiss() } }) {
+        DialogCard("What's New in ${n.version}", actions = { DialogAction("Got It", main = true) { vm.whatsNew.dismiss() } }) {
             n.tagline?.let { Txt(it.replaceFirstChar(Char::uppercase), 16f, ui.cs.onSurface, ui.semibold, Modifier.padding(bottom = 12.dp), lineHeight = 22f) }
             n.blocks.forEach { b ->
                 when (b) {

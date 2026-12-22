@@ -1,0 +1,38 @@
+name: Report a Bug
+description: Something in mi. Edits isn't working right.
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: mi. Edits version
+      description: Filled in when you report from the app (Settings › About). Otherwise, it's shown under Check for Updates there.
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What went wrong, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      description: The steps that lead to it.
+      placeholder: |
+        1. Open …
+        2. Tap …
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Android version
+      placeholder: "Pixel 8, Android 16"
+  - type: textarea
+    id: error
+    attributes:
+      label: Error details
+      description: Filled in when you report from the error pop-up in the app (no file names or personal details).
+      render: text

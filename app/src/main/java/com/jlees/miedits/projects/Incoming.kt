@@ -8,7 +8,7 @@ import android.net.Uri
 
 sealed interface Incoming {
     data class Files(val uris: List<Uri>) : Incoming
-    /** The launcher shortcut: ask Video or Audio, as the home page's + does. */
+    /** The launcher shortcut: ask Video, Audio or Photo, as the home page's + does. */
     data object NewEdit : Incoming
 }
 

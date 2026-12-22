@@ -10,6 +10,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.composed
 import kotlin.math.abs
 
 /**
@@ -17,11 +19,20 @@ import kotlin.math.abs
  * the text field), reports cumulative dx/dy in dp and release velocity in dp/ms.
  */
 fun Modifier.panGesture(
-    enabled: Boolean,
+    enabled: Boolean = true,
     onStart: () -> Unit = {},
     onMove: (Float, Float) -> Unit,
     onRelease: (Float, Float, Float, Float) -> Unit,
-): Modifier = if (!enabled) this else pointerInput(enabled) {
+): Modifier = if (!enabled) this else composed {
+    // the gesture outlives a composition: it calls today's callbacks (a screen width read after a rotation), never the
+    // first ones it saw
+    val start by rememberUpdatedState(onStart)
+    val move by rememberUpdatedState(onMove)
+    val release by rememberUpdatedState(onRelease)
+    pan({ start() }, { x, y -> move(x, y) }, { a, b, c, d -> release(a, b, c, d) })
+}
+
+private fun Modifier.pan(onStart: () -> Unit, onMove: (Float, Float) -> Unit, onRelease: (Float, Float, Float, Float) -> Unit): Modifier = pointerInput(Unit) {
     val dens = density
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
